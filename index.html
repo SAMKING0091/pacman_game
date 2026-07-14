@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>C++ WebSocket Pacman</title>
+    <style>
+      body {
+        background-color: #111;
+        color: white;
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        margin: 0;
+        overflow: hidden;
+      }
+
+      #score-board {
+        font-size: 28px;
+        font-weight: bold;
+        margin-bottom: 15px;
+        text-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+        color: #00ffff;
+      }
+
+      #game-container {
+        border: 4px solid blue;
+        box-shadow: 0 0 20px rgba(0, 0, 255, 0.5);
+        background-color: black;
+      }
+
+      canvas {
+        display: block;
+      }
+
+      #status {
+        margin-top: 15px;
+        font-size: 14px;
+        color: #888;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="score-board">Score: 0</div>
+
+    <div id="game-container">
+      <canvas id="gameCanvas" width="400" height="400"></canvas>
+    </div>
+
+    <div id="status">Connecting to C++ Backend Engine...</div>
+
+    <script>
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const scoreElement = document.getElementById("score-board");
+      const statusElement = document.getElementById("status");
+
+      const TILE_SIZE = 40; // Pixels per grid square
+
+      // Establish connection to the Crow C++ server
+      const socket = new WebSocket("ws://localhost:18080/game");
+
+      socket.onopen = function () {
+        statusElement.innerText =
+          "Connected to Server! Use Arrow Keys to Move.";
+        statusElement.style.color = "#00ff00";
+      };
+
+      socket.onclose = function () {
+        statusElement.innerText =
+          "Disconnected from Server. Is pacman_server.exe running?";
+        statusElement.style.color = "#ff0000";
+      };
+
+      socket.onerror = function (error) {
+        statusElement.innerText = "Connection Error.";
+        statusElement.style.color = "#ff0000";
+      };
+
+      // Receive real-time map data and score updates from C++ loop
+      socket.onmessage = function (event) {
+        const gameState = JSON.parse(event.data);
+
+        // 1. Update the scoring metric interface
+        scoreElement.innerText = "Score: " + gameState.score;
+
+        // 2. Render the grid layout matrix
+        drawMap(gameState.map);
+      };
+
+      // Render function matching game grid styling rules
+      function drawMap(map) {
+        // Clear the board canvas frame
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        for (let r = 0; r < map.length; r++) {
+          for (let c = 0; c < map[r].length; c++) {
+            const tile = map[r][c];
+            const x = c * TILE_SIZE;
+            const y = r * TILE_SIZE;
+
+            if (tile === 1) {
+              // Wall: Solid Blue Blocks
+              ctx.fillStyle = "blue";
+              ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+            } else if (tile === 2) {
+              // Small Dot/Pellet: Pale Pink Circle
+              ctx.fillStyle = "#ffdbdb";
+              ctx.beginPath();
+              ctx.arc(x + TILE_SIZE / 2, y + TILE_SIZE / 2, 4, 0, 2 * Math.PI);
+              ctx.fill();
+            } else if (tile === 3) {
+              // Pacman: Cyan Square
+              ctx.fillStyle = "cyan";
+              ctx.fillRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+            } else if (tile === 4) {
+              // Ghost: Magenta/Red Square
+              ctx.fillStyle = "#ff007f";
+              ctx.fillRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+            }
+            // tile === 0 is empty space (drawn as default black background)
+          }
+        }
+      }
+
+      // Capture keyboard event directional streams
+      window.addEventListener("keydown", function (event) {
+        let direction = null;
+
+        switch (event.key) {
+          case "ArrowUp":
+          case "w":
+          case "W":
+            direction = "UP";
+            break;
+          case "ArrowDown":
+          case "s":
+          case "S":
+            direction = "DOWN";
+            break;
+          case "ArrowLeft":
+          case "a":
+          case "A":
+            direction = "LEFT";
+            break;
+          case "ArrowRight":
+          case "d":
+          case "D":
+            direction = "RIGHT";
+            break;
+        }
+
+        // Transmit input payload back to C++ server route instantly if active
+        if (direction && socket.readyState === WebSocket.OPEN) {
+          socket.send(direction);
+        }
+      });
+    </script>
+  </body>
+</html>
